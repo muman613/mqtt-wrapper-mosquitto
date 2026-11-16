@@ -6,6 +6,7 @@
 #include <QMessageBox>
 #include <QSettings>
 #include <QDateTime>
+#include <algorithm>
 
 MainWindow::MainWindow(QWidget *parent)
         : QMainWindow(parent), ui(new Ui::MainWindow) {
@@ -14,7 +15,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     ui->setupUi(this);
 
-    connect(&mqtt, &mqttWrapper::onMessage, this, &MainWindow::onMessage);
+    connect(&mqtt, &mqttWrapper::onMessageReceived, this, &MainWindow::onMessage);
     connect(&mqtt, &mqttWrapper::onConnectionChanged, this, &MainWindow::onConnectionChanged);
 
     restoreOptions();
@@ -32,10 +33,10 @@ void MainWindow::on_pubButton_clicked() {
     QString pubTopic = ui->pubTopic->text();
     if (!pubTopic.isEmpty()) {
         auto pubMessage = ui->sendMessageText->toPlainText().toUtf8();
-        if (!pubMessage.isEmpty()) {
-            mqtt.publish(pubTopic, pubMessage, 1, false);
-        } else {
-            QMessageBox::critical(this, "mqttgui", "No message specified");
+        const int qos = ui->pubQos->currentText().toInt();
+        const bool retained = ui->retainMessage->isChecked();
+        if (!mqtt.publish(pubTopic, pubMessage, qos, retained)) {
+            QMessageBox::critical(this, "mqttgui", "Unable to publish message");
         }
     } else {
         QMessageBox::critical(this, "mqttgui", "No topic specified");
@@ -46,8 +47,11 @@ void MainWindow::on_subButton_clicked() {
     qDebug() << Q_FUNC_INFO;
     QString subTopic = ui->subTopic->text();
 
-    if (mqtt.subscribe(subTopic, 1)) {
-        displayMessage(QString("Subscribed to topic %1").arg(subTopic));
+    const int qos = ui->subQos->currentText().toInt();
+    if (mqtt.subscribe(subTopic, qos)) {
+        displayMessage(QString("Subscribed to topic %1 at QoS %2").arg(subTopic).arg(qos));
+    } else {
+        displayMessage(QString("Unable to subscribe to topic %1").arg(subTopic));
     }
 }
 
@@ -71,6 +75,9 @@ void MainWindow::enableInterface(bool enabled) {
     ui->sendMessageText->setEnabled(enabled);
     ui->messageText->setEnabled(enabled);
     ui->loadButton->setEnabled(enabled);
+    ui->subQos->setEnabled(enabled);
+    ui->pubQos->setEnabled(enabled);
+    ui->retainMessage->setEnabled(enabled);
     ui->connectButton->setEnabled(true);
     if (enabled) {
         ui->connectButton->setText("Disconnect");
@@ -116,8 +123,12 @@ void MainWindow::on_connectButton_clicked() {
     }
 }
 
-void MainWindow::onMessage(QString topic, QByteArray payload) {
-    displayMessage(QString("%1: %2").arg(topic, QString::fromLocal8Bit(payload)));
+void MainWindow::onMessage(QString topic, QByteArray payload, int qos, bool retained) {
+    displayMessage(QString("%1 [QoS %2%3]: %4")
+                           .arg(topic)
+                           .arg(qos)
+                           .arg(retained ? ", retained" : "")
+                           .arg(QString::fromLocal8Bit(payload)));
 }
 
 void MainWindow::restoreOptions() {
@@ -138,6 +149,9 @@ void MainWindow::restoreOptions() {
 
     auto port = settings.value("broker_port_").toString();
     ui->port->setText(port);
+    ui->subQos->setCurrentIndex(std::clamp(settings.value("subscribe_qos", 1).toInt(), 0, 2));
+    ui->pubQos->setCurrentIndex(std::clamp(settings.value("publish_qos", 1).toInt(), 0, 2));
+    ui->retainMessage->setChecked(settings.value("retain_message", false).toBool());
 
     settings.endGroup();
 }
@@ -153,6 +167,9 @@ void MainWindow::saveOptions() {
     settings.setValue("brokers", broker_list);
     auto port = ui->port->text().toInt();
     settings.setValue("broker_port_", port);
+    settings.setValue("subscribe_qos", ui->subQos->currentIndex());
+    settings.setValue("publish_qos", ui->pubQos->currentIndex());
+    settings.setValue("retain_message", ui->retainMessage->isChecked());
     settings.endGroup();
 }
 

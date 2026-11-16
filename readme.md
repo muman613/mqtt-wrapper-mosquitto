@@ -7,6 +7,9 @@ This repository contains the code used to create an MQTT connection with a broke
 ## mqttgui
 
 The mqtt GUI application demonstrates the usage of the mqtt wrapper class.
+It supports QoS 0, 1, and 2 for subscriptions and publishes, retained
+publishes, and displays the QoS and retained status of received messages.
+Publishing an empty retained message clears the retained message for a topic.
 
 ![GUI-SCREENSHOT](images/mqtt-gui.png)
 

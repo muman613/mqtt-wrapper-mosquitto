@@ -50,10 +50,10 @@ public slots:
      * Subscribe to a topic. When a message is received it will be emitted via the onMessage signal.
      *
      * @param topic Topic to subscribe to
-     * @param qos Quality of Service value to publish
+     * @param qos Maximum Quality of Service requested for the subscription (0-2)
      * @return true on success, false on failure.
      */
-    bool subscribe(const QString &topic, int qos);
+    bool subscribe(const QString &topic, int qos = 0);
     /**
      * Unsubscribe from a subscribed topic.
      *
@@ -66,11 +66,11 @@ public slots:
      *
      * @param topic Topic to publish to.
      * @param payload Payload message to publish.
-     * @param qos Quality of Service for message
+     * @param qos Quality of Service for message (0-2)
      * @param retain If true, retain this message.
      * @return true on success, false on failure.
      */
-    bool publish(const QString &topic, const QByteArray &payload, int qos, bool retain);
+    bool publish(const QString &topic, const QByteArray &payload, int qos = 0, bool retain = false);
 
 signals:
     /**
@@ -79,6 +79,18 @@ signals:
      * @param payload Payload for message.
      */
     void onMessage(QString topic, QByteArray payload);
+    /**
+     * Emitted when a message has been received, including its MQTT delivery metadata.
+     *
+     * The onMessage signal is retained for source compatibility. New consumers that
+     * need QoS or retained-message information should use this signal.
+     *
+     * @param topic Topic for message.
+     * @param payload Payload for message.
+     * @param qos Quality of Service used to deliver the message.
+     * @param retained True when the broker marked the message as retained.
+     */
+    void onMessageReceived(QString topic, QByteArray payload, int qos, bool retained);
     /**
      * Emitted when the connection state (connected/disconnected) changes.
      * @param connected True if connected, False if disconnected.

@@ -32,7 +32,7 @@ class MainWindow : public QMainWindow {
 
     void on_connectButton_clicked();
 
-    void onMessage(QString topic, QByteArray payload);
+    void onMessage(QString topic, QByteArray payload, int qos, bool retained);
     void onConnectionChanged(bool connected);
 
 private:

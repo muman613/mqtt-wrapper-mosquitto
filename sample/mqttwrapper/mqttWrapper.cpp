@@ -130,10 +130,19 @@ int mqttWrapper::getPort() {
 bool mqttWrapper::subscribe(const QString &topic, int qos) {
     bool result = false;
     qDebug() << Q_FUNC_INFO;
+    if (topic.isEmpty() || qos < 0 || qos > 2) {
+        qWarning() << "Invalid subscription topic or QoS:" << topic << qos;
+        return false;
+    }
+
     if (mosq && getConnected()) {
         int mid = -1;
-        mosquitto_subscribe(mosq, &mid, topic.toStdString().c_str(), qos);
-        result = true;
+        const auto rc = mosquitto_subscribe(mosq, &mid, topic.toUtf8().constData(), qos);
+        if (rc == MOSQ_ERR_SUCCESS) {
+            result = true;
+        } else {
+            qWarning() << "Unable to subscribe:" << mosquitto_strerror(rc);
+        }
     } else {
         qWarning() << "Not connected";
     }
@@ -160,15 +169,20 @@ bool mqttWrapper::unsubscribe(const QString &topic) {
 bool mqttWrapper::publish(const QString &topic, const QByteArray &payload, int qos, bool retain) {
     bool result = false;
 
+    if (topic.isEmpty() || qos < 0 || qos > 2) {
+        qWarning() << "Invalid publish topic or QoS:" << topic << qos;
+        return false;
+    }
+
     if (mosq && getConnected()) {
         int mid = -1;
-        auto rc = mosquitto_publish(mosq, &mid, topic.toStdString().c_str(), payload.length(), payload.data(), qos,
+        auto rc = mosquitto_publish(mosq, &mid, topic.toUtf8().constData(), payload.length(), payload.constData(), qos,
                                     retain);
         if (rc == MOSQ_ERR_SUCCESS) {
             qDebug() << "Published message #" << mid << "to topic" << topic;
             result = true;
         } else {
-            qWarning() << "error" << strerror(errno);
+            qWarning() << "Unable to publish:" << mosquitto_strerror(rc);
         }
     } else {
         qWarning() << "Not connected";
@@ -237,6 +251,7 @@ mqttWrapper::message_callback(mosquitto *mosq, const struct mosquitto_message *m
     QString topic = QString::fromLocal8Bit(msg->topic);
 
     emit onMessage(topic, message_array);
+    emit onMessageReceived(topic, message_array, msg->qos, msg->retain);
 
     QString message = QString::fromLocal8Bit(message_array);
     qDebug() << Q_FUNC_INFO << "topic :" << topic << "message :" << message;
